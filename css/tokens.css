@@ -1,0 +1,26 @@
+/* R Gambetta Tornearia · design tokens
+   Paleta tirada do logo (arco dourado + R preto). Régua de espaçamento herdada dos sites de referência (Sapem / ACB / CapClima).
+   Regras: D:/Agency-Machine/02-Projetos/R-Gambetta-Tornearia/Marca/Identidade.md */
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Big+Shoulders+Display:wght@700;800;900&family=JetBrains+Mono:wght@500;700&display=swap');
+
+:root{
+  /* tipografia */
+  --bd:'Barlow',system-ui,Arial,sans-serif;
+  --hd:'Big Shoulders Display','Arial Narrow',Arial,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+  /* bronze (marca) */
+  --br:#C79A3E; --br2:#E8C977; --br3:#7A5A22; --br4:#F3DFA6;
+  --metal:linear-gradient(135deg,#7A5A22 0%,#C79A3E 35%,#E8C977 55%,#C79A3E 75%,#7A5A22 100%);
+  /* escuros */
+  --k0:#08090A; --k:#0C0D0F; --k2:#16181C; --k3:#1F2228; --k4:#2A2E36;
+  /* claros e metal */
+  --paper:#EEF0F2; --paper2:#F7F8F9; --w:#fff;
+  --steel:#A9B0B8; --steel2:#6E757E; --t:#24272D; --t2:#565C66;
+  /* whatsapp */
+  --wa:#1FAE57; --wa2:#25D366;
+  /* layout */
+  --max:1240px; --pad:clamp(18px,4vw,48px); --sec:clamp(64px,8vw,112px); --hdrH:72px;
+  --r1:10px; --r2:16px; --r3:24px;
+  --sh:0 24px 60px -24px rgba(0,0,0,.65);
+  --ease:cubic-bezier(.2,.8,.2,1);
+}

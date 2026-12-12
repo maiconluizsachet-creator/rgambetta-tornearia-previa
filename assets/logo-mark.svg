@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" role="img" aria-label="R Gambetta">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7A5A22"/><stop offset=".35" stop-color="#C79A3E"/><stop offset=".55" stop-color="#F3DFA6"/><stop offset=".75" stop-color="#C79A3E"/><stop offset="1" stop-color="#7A5A22"/></linearGradient></defs>
+  <path d="M88 16 C70 4 30 6 14 26 C-2 46 12 74 44 82 C60 86 78 84 92 76" fill="none" stroke="url(#g)" stroke-width="11" stroke-linecap="round"/>
+  <text x="62" y="76" text-anchor="middle" font-family="Big Shoulders Display, Arial Black, sans-serif" font-weight="900" font-size="76" fill="currentColor">R</text>
+</svg>
