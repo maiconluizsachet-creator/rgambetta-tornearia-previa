@@ -109,113 +109,148 @@
   /* ---------- status de atendimento no card de contato ---------- */
   const ob = $('#openBadge'); if (ob) { ob.textContent = isOpen ? 'Aberto agora' : 'Fechado agora'; ob.classList.toggle('on', isOpen); }
 
-  /* ---------- modal de vídeo (player oficial do Instagram) ---------- */
-  const REELS = window.RG_REELS || [], DEST = window.RG_DESTAQUES || [];
-  const byCode = Object.fromEntries(REELS.map(r => [r.code, r]));
+  /* ---------- vídeos: lista em data/reels.json (o robô do Instagram atualiza) ---------- */
+  const DEST = window.RG_DESTAQUES || [];
   const vModal = $('#vModal'), vFrame = $('#vFrame');
-  let lastFocus = null;
+  let lastFocus = null, byCode = {};
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtD = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+  // prévia: vídeo sem som em loop (só toca quando aparece na tela); sem vídeo ainda, a capa se mexe
+  const media = (code, cover) => byCode[code] && byCode[code].v
+    ? `<video class="pv" muted loop playsinline preload="none" poster="${cover}" data-src="assets/v/p/${code}.mp4" aria-hidden="true"></video>`
+    : `<img class="kb" src="${cover}" alt="" loading="lazy">`;
+  const pvIO = new IntersectionObserver(es => es.forEach(e => {
+    const v = e.target;
+    if (e.isIntersecting && !reduce) { if (!v.src) v.src = v.dataset.src; v.play().catch(() => {}); }
+    else v.pause();
+  }), { rootMargin: '120px' });
+  const watchPv = root => $$('video.pv', root).forEach(v => pvIO.observe(v));
+
+  // player em tela cheia, dentro do site
   function openVideo(code, title) {
+    const r = byCode[code] || {};
     lastFocus = document.activeElement;
-    vFrame.innerHTML = `<iframe src="https://www.instagram.com/reel/${code}/embed/" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy" title="${title || 'Vídeo'}"></iframe>`;
+    vFrame.innerHTML = r.v
+      ? `<video src="assets/v/f/${code}.mp4" poster="assets/reels/${code}.jpg" controls autoplay playsinline></video>`
+      : `<iframe src="https://www.instagram.com/reel/${code}/embed/" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="${esc(title || 'Vídeo')}"></iframe>`;
     $('#vTitle').textContent = title || '';
     $('#vWa').href = waLink(`Olá! Vi no site o vídeo "${title}" e preciso de uma peça parecida.`); $('#vWa').target = '_blank';
-    vModal.hidden = false; document.body.style.overflow = 'hidden'; $('#vClose').focus();
+    vModal.hidden = false; document.body.style.overflow = 'hidden';
+    $$('video.pv').forEach(v => v.pause());
+    if (vModal.requestFullscreen && matchMedia('(pointer:coarse)').matches === false) vModal.requestFullscreen().catch(() => {});
+    const v = $('video', vFrame); if (v) v.play().catch(() => {});
+    $('#vClose').focus();
   }
-  function closeVideo() { vModal.hidden = true; vFrame.innerHTML = ''; document.body.style.overflow = ''; lastFocus && lastFocus.focus(); }
+  function closeVideo() {
+    if (vModal.hidden) return;
+    vModal.hidden = true; vFrame.innerHTML = ''; document.body.style.overflow = '';
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    lastFocus && lastFocus.focus();
+  }
   $('#vClose').addEventListener('click', closeVideo);
-  vModal.addEventListener('click', e => { if (e.target === vModal) closeVideo(); });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && !vModal.hidden) closeVideo(); });
+  vModal.addEventListener('click', e => { if (e.target === vModal || e.target.classList.contains('vm-box')) closeVideo(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') closeVideo(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !vModal.hidden) closeVideo(); });
 
-  /* ---------- destaques: carrossel 3D ---------- */
-  const ring = $('#ring'), stage = $('#stage');
-  if (ring && DEST.length) {
-    ring.innerHTML = DEST.map((d, i) => `<div class="item" data-i="${i}" role="button" tabindex="-1" aria-label="${d.title}"><img src="assets/reels-l/${d.code}.jpg" alt="${d.title}, ${d.app}" loading="lazy"><span class="pl" aria-hidden="true"></span></div>`).join('');
-    const items = $$('.item', ring), N = items.length;
-    let cur = 0, timer = null;
-    function layout() {
-      const w = stage.clientWidth, R = Math.min(560, w * .46), step = (Math.PI * 2) / N;
-      items.forEach((el, i) => {
-        let k = ((i - cur) % N + N) % N; if (k > N / 2) k -= N;
-        const a = k * step, x = Math.sin(a) * R, z = (Math.cos(a) - 1) * R * .9;
-        const s = k === 0 ? 1.12 : 1, op = Math.abs(k) > 3 ? 0 : 1 - Math.abs(k) * .2;
-        el.style.transform = `translate3d(${x}px,${k === 0 ? 10 : 30}px,${z}px) scale(${s})`;
-        el.style.opacity = op; el.style.zIndex = 100 - Math.abs(k);
-        el.style.filter = k === 0 ? 'none' : `saturate(.6) brightness(${1 - Math.abs(k) * .08})`;
-        el.classList.toggle('front', k === 0); el.tabIndex = k === 0 ? 0 : -1;
+  function initVideos(REELS) {
+    byCode = Object.fromEntries(REELS.map(r => [r.code, r]));
+
+    /* ---------- destaques: carrossel 3D ---------- */
+    const ring = $('#ring'), stage = $('#stage');
+    if (ring && DEST.length) {
+      ring.innerHTML = DEST.map((d, i) => `<div class="item" data-i="${i}" role="button" tabindex="-1" aria-label="${esc(d.title)}">${media(d.code, `assets/reels-l/${d.code}.jpg`)}<span class="pl" aria-hidden="true"></span></div>`).join('');
+      watchPv(ring);
+      const items = $$('.item', ring), N = items.length;
+      let cur = 0, timer = null;
+      function layout() {
+        const w = stage.clientWidth, R = Math.min(560, w * .46), step = (Math.PI * 2) / N;
+        items.forEach((el, i) => {
+          let k = ((i - cur) % N + N) % N; if (k > N / 2) k -= N;
+          const a = k * step, x = Math.sin(a) * R, z = (Math.cos(a) - 1) * R * .9;
+          const s = k === 0 ? 1.12 : 1, op = Math.abs(k) > 3 ? 0 : 1 - Math.abs(k) * .2;
+          el.style.transform = `translate3d(${x}px,${k === 0 ? 10 : 30}px,${z}px) scale(${s})`;
+          el.style.opacity = op; el.style.zIndex = 100 - Math.abs(k);
+          el.style.filter = k === 0 ? 'none' : `saturate(.6) brightness(${1 - Math.abs(k) * .08})`;
+          el.classList.toggle('front', k === 0); el.tabIndex = k === 0 ? 0 : -1;
+        });
+        const d = DEST[cur];
+        $('#stTitle').textContent = d.title; $('#stApp').textContent = d.app;
+        $('#stSpec').innerHTML = `<li>${esc(d.spec)}</li><li>Sob medida</li>`;
+      }
+      const go = (n) => { cur = (cur + n + N) % N; layout(); };
+      const auto = () => { clearInterval(timer); if (!reduce) timer = setInterval(() => go(1), 4200); };
+      $('#stPrev').addEventListener('click', () => { go(-1); auto(); });
+      $('#stNext').addEventListener('click', () => { go(1); auto(); });
+      items.forEach(el => el.addEventListener('click', () => {
+        const i = +el.dataset.i; if (i === cur) openVideo(DEST[i].code, DEST[i].title + ' · ' + DEST[i].app); else { cur = i; layout(); auto(); }
+      }));
+      items.forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter' && el.classList.contains('front')) el.click(); }));
+      let sx = null, moved = false;
+      stage.addEventListener('pointerdown', e => { sx = e.clientX; moved = false; });
+      addEventListener('pointerup', e => {
+        if (sx === null) return; const dx = e.clientX - sx; sx = null;
+        if (Math.abs(dx) > 40) { moved = true; go(dx < 0 ? 1 : -1); auto(); }
       });
-      const d = DEST[cur];
-      $('#stTitle').textContent = d.title; $('#stApp').textContent = d.app;
-      $('#stSpec').innerHTML = `<li>${d.spec}</li><li>Sob medida</li>`;
+      stage.addEventListener('click', e => { if (moved) { e.stopPropagation(); moved = false; } }, true);
+      stage.addEventListener('mouseenter', () => clearInterval(timer));
+      stage.addEventListener('mouseleave', auto);
+      addEventListener('resize', layout); layout(); auto();
     }
-    const go = (n) => { cur = (cur + n + N) % N; layout(); };
-    const auto = () => { clearInterval(timer); if (!reduce) timer = setInterval(() => go(1), 3800); };
-    $('#stPrev').addEventListener('click', () => { go(-1); auto(); });
-    $('#stNext').addEventListener('click', () => { go(1); auto(); });
-    items.forEach(el => el.addEventListener('click', () => {
-      const i = +el.dataset.i; if (i === cur) openVideo(DEST[i].code, DEST[i].title + ' · ' + DEST[i].app); else { cur = i; layout(); auto(); }
-    }));
-    items.forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter' && el.classList.contains('front')) el.click(); }));
-    let sx = null, moved = false;
-    stage.addEventListener('pointerdown', e => { sx = e.clientX; moved = false; });
-    addEventListener('pointerup', e => {
-      if (sx === null) return; const dx = e.clientX - sx; sx = null;
-      if (Math.abs(dx) > 40) { moved = true; go(dx < 0 ? 1 : -1); auto(); }
-    });
-    stage.addEventListener('click', e => { if (moved) { e.stopPropagation(); moved = false; } }, true);
-    stage.addEventListener('mouseenter', () => clearInterval(timer));
-    stage.addEventListener('mouseleave', auto);
-    addEventListener('resize', layout); layout(); auto();
-  }
 
-  /* ---------- vídeos: esteira contínua ---------- */
-  const belt = $('#belt');
-  if (belt && REELS.length) {
-    const card = (r, i) => `<button class="vcard" data-code="${r.code}" aria-label="Assistir: ${r.title}">
-      <span class="vc-media"><img src="assets/reels/${r.code}.jpg" alt="" loading="lazy"><span class="du">${Math.floor(r.dur / 60)}:${String(r.dur % 60).padStart(2, '0')}</span><span class="pl" aria-hidden="true"></span></span>
-      <span class="vc-info"><span class="vc-top"><b>${r.cat}</b><i>${String(i + 1).padStart(2, '0')}</i></span><p>${r.title}</p></span></button>`;
-    belt.innerHTML = REELS.map(card).join('') + REELS.map(card).join(''); // duas voltas para loop infinito
-    $$('.vcard', belt).slice(REELS.length).forEach(b => { b.setAttribute('aria-hidden', 'true'); b.tabIndex = -1; });
-    $('#vCount').textContent = REELS.length;
-    $$('.vcard', belt).forEach(b => b.addEventListener('click', () => { if (bDrag) return; const r = byCode[b.dataset.code]; openVideo(r.code, r.title); }));
-    let pos = 0, speed = reduce ? 0 : 38, paused = false, hover = false, half = 0, target = null, bDrag = false;
-    const beltBar = $('.belt i');
-    const measure = () => { half = belt.scrollWidth / 2; };
-    measure(); addEventListener('resize', measure); addEventListener('load', measure);
-    const stepW = () => ($('.vcard', belt).offsetWidth + 18) * 2;
-    $('#bNext').addEventListener('click', () => { target = pos + stepW(); });
-    $('#bPrev').addEventListener('click', () => { target = pos - stepW(); });
-    $('#bPause').addEventListener('click', () => {
-      paused = !paused;
-      $('#bIco').innerHTML = paused ? '<path d="M8 5l11 7-11 7z" fill="currentColor"/>' : '<path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>';
-      $('#bPause').setAttribute('aria-label', paused ? 'Retomar esteira' : 'Pausar esteira');
-    });
-    const view = $('#beltView');
-    view.addEventListener('mouseenter', () => hover = true); view.addEventListener('mouseleave', () => hover = false);
-    // arrastar com o dedo/mouse
-    let dx0 = null, p0 = 0;
-    view.addEventListener('pointerdown', e => { dx0 = e.clientX; p0 = pos; bDrag = false; });
-    addEventListener('pointermove', e => { if (dx0 === null) return; const d = e.clientX - dx0; if (Math.abs(d) > 6) bDrag = true; pos = p0 - d; target = null; });
-    addEventListener('pointerup', () => { dx0 = null; setTimeout(() => bDrag = false, 50); });
-    let t0 = performance.now();
-    (function tick(t) {
-      const dt = Math.min(.05, (t - t0) / 1000); t0 = t;
-      if (target !== null) { pos += (target - pos) * .12; if (Math.abs(target - pos) < .5) target = null; }
-      else if (!paused && !hover && dx0 === null) pos += speed * dt;
-      if (half) { if (pos >= half) { pos -= half; if (target !== null) target -= half; } if (pos < 0) { pos += half; if (target !== null) target += half; } }
-      belt.style.transform = `translate3d(${-pos}px,0,0)`;
-      if (beltBar) beltBar.style.setProperty('--bp', -pos + 'px');
-      requestAnimationFrame(tick);
-    })(t0);
-  }
+    /* ---------- vídeos: esteira contínua ---------- */
+    const belt = $('#belt');
+    if (belt && REELS.length) {
+      const card = (r, i) => `<button class="vcard" data-code="${esc(r.code)}" aria-label="Assistir: ${esc(r.title)}">
+        <span class="vc-media">${media(r.code, `assets/reels/${r.code}.jpg`)}<span class="du">${fmtD(r.dur || 0)}</span><span class="pl" aria-hidden="true"></span></span>
+        <span class="vc-info"><span class="vc-top"><b>${esc(r.cat)}</b><i>${String(i + 1).padStart(2, '0')}</i></span><p>${esc(r.title)}</p></span></button>`;
+      belt.innerHTML = REELS.map(card).join('') + REELS.map(card).join(''); // duas voltas para loop infinito
+      $$('.vcard', belt).slice(REELS.length).forEach(b => { b.setAttribute('aria-hidden', 'true'); b.tabIndex = -1; });
+      watchPv(belt);
+      $('#vCount').textContent = REELS.length;
+      let pos = 0, speed = reduce ? 0 : 38, paused = false, hover = false, half = 0, target = null, bDrag = false;
+      $$('.vcard', belt).forEach(b => b.addEventListener('click', () => { if (bDrag) return; const r = byCode[b.dataset.code]; openVideo(r.code, r.title); }));
+      const beltBar = $('.belt i');
+      const measure = () => { half = belt.scrollWidth / 2; };
+      measure(); addEventListener('resize', measure); addEventListener('load', measure);
+      const stepW = () => ($('.vcard', belt).offsetWidth + 18) * 2;
+      $('#bNext').addEventListener('click', () => { target = pos + stepW(); });
+      $('#bPrev').addEventListener('click', () => { target = pos - stepW(); });
+      $('#bPause').addEventListener('click', () => {
+        paused = !paused;
+        $('#bIco').innerHTML = paused ? '<path d="M8 5l11 7-11 7z" fill="currentColor"/>' : '<path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>';
+        $('#bPause').setAttribute('aria-label', paused ? 'Retomar esteira' : 'Pausar esteira');
+      });
+      const view = $('#beltView');
+      view.addEventListener('mouseenter', () => hover = true); view.addEventListener('mouseleave', () => hover = false);
+      let dx0 = null, p0 = 0;
+      view.addEventListener('pointerdown', e => { dx0 = e.clientX; p0 = pos; bDrag = false; });
+      addEventListener('pointermove', e => { if (dx0 === null) return; const d = e.clientX - dx0; if (Math.abs(d) > 6) bDrag = true; pos = p0 - d; target = null; });
+      addEventListener('pointerup', () => { dx0 = null; setTimeout(() => bDrag = false, 50); });
+      let t0 = performance.now();
+      (function tick(t) {
+        const dt = Math.min(.05, (t - t0) / 1000); t0 = t;
+        if (target !== null) { pos += (target - pos) * .12; if (Math.abs(target - pos) < .5) target = null; }
+        else if (!paused && !hover && dx0 === null && vModal.hidden) pos += speed * dt;
+        if (half) { if (pos >= half) { pos -= half; if (target !== null) target -= half; } if (pos < 0) { pos += half; if (target !== null) target += half; } }
+        belt.style.transform = `translate3d(${-pos}px,0,0)`;
+        if (beltBar) beltBar.style.setProperty('--bp', -pos + 'px');
+        requestAnimationFrame(tick);
+      })(t0);
+    }
 
-  /* ---------- instagram: destaques e grade do celular ---------- */
-  const hl = $('#hl');
-  if (hl) {
-    const HL = [['DZnXqpoONqS', 'Engrenagens'], ['DYUVDGKuMr_', 'Cremalheiras'], ['DQM5OMgDksc', 'Eixos'], ['DTyWhMQkgkn', 'Agrícola'], ['DWFWqFmiEuO', 'Indústria']];
-    hl.innerHTML = HL.map(([c, n]) => `<a href="#" data-code="${c}"><span><img src="assets/reels/${c}.jpg" alt="" loading="lazy"></span>${n}</a>`).join('');
-    $$('a', hl).forEach(a => a.addEventListener('click', e => { e.preventDefault(); const r = byCode[a.dataset.code]; openVideo(r.code, r.title); }));
-    $('#pGrid').innerHTML = REELS.slice(0, 9).map(r => `<img src="assets/reels/${r.code}.jpg" alt="" loading="lazy">`).join('');
+    /* ---------- instagram: destaques e grade do celular ---------- */
+    const hl = $('#hl');
+    if (hl) {
+      const HL = [['DZnXqpoONqS', 'Engrenagens'], ['DYUVDGKuMr_', 'Cremalheiras'], ['DQM5OMgDksc', 'Eixos'], ['DTyWhMQkgkn', 'Agrícola'], ['DWFWqFmiEuO', 'Indústria']];
+      hl.innerHTML = HL.map(([c, n]) => `<a href="#" data-code="${c}"><span><img src="assets/reels/${c}.jpg" alt="" loading="lazy"></span>${n}</a>`).join('');
+      $$('a', hl).forEach(a => a.addEventListener('click', e => { e.preventDefault(); const r = byCode[a.dataset.code]; if (r) openVideo(r.code, r.title); }));
+      $('#pGrid').innerHTML = REELS.slice(0, 9).map(r => `<img src="assets/reels/${esc(r.code)}.jpg" alt="" loading="lazy">`).join('');
+    }
+    watchPv($('#oficina'));
   }
+  fetch('data/reels.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject())
+    .catch(() => window.RG_REELS || []).then(initVideos);
 
   /* ---------- copiar telefone ---------- */
   $$('.copy').forEach(b => b.addEventListener('click', async () => {
